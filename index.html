@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canopy International · Flight scheduling desk</title>
+<meta name="description" content="Flight scheduling desk with gate timeline, runway priority queue and route graph rerouting.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌿</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4eedb; --ink:#1c2b22; --forest:#1f4d3a; --leaf:#2d6a47; --amber:#e8a62c;
+  --teal:#2a7282; --rust:#b5532a; --card:#fff; --line:#e9e2cc; --muted:#5b6a60;
+  --serif:'Fraunces',Georgia,'Times New Roman',serif; --sans:'DM Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 14px/1.45 var(--sans)}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.wrap{max-width:1288px;margin:0 auto;padding:32px 36px 48px}
+h1,h2{font-family:var(--serif);margin:0;letter-spacing:-.01em}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:28px}
+.brand{display:flex;align-items:center;gap:14px}
+.logo{width:44px;height:44px;border-radius:50%;background:var(--forest);display:grid;place-items:center}
+.brand h1{font-size:30px;line-height:1.05}
+.brand p{margin:2px 0 0;color:var(--muted)}
+.actions{display:flex;gap:12px}
+.btn{border:2px solid var(--forest);background:transparent;color:var(--forest);font-weight:700;padding:11px 20px;border-radius:999px;cursor:pointer}
+.btn.solid{background:var(--forest);color:#fff}
+.btn:disabled{opacity:.55;cursor:default}
+.btn.small{padding:7px 14px;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:20px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:20px}
+.stat span{display:block;color:var(--muted)}
+.stat b{display:block;font:700 40px/1.1 var(--serif);margin:6px 0 4px}
+.stat small{color:var(--muted)}
+.stat.dark{background:var(--forest);color:#fff;border-color:var(--forest)}
+.stat.dark span,.stat.dark small{color:#dbe9df}
+.stat.amber{background:var(--amber);border-color:var(--amber)}
+.stat.amber span,.stat.amber small{color:#3b2a05}
+.row{display:grid;grid-template-columns:1.6fr 1fr;gap:16px;margin-bottom:20px}
+.row.even{grid-template-columns:1fr 1fr}
+.card{background:var(--card);border:1px solid var(--line);border-radius:32px;padding:24px}
+.card h2{font-size:24px;margin-bottom:12px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:12px;color:var(--muted);font-size:13px}
+.legend i{display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:2px}
+.scroll{overflow-x:auto}
+.tl{min-width:620px}
+.tl-axis,.tl-row{display:grid;grid-template-columns:56px 1fr;align-items:center}
+.tl-axis{height:22px;color:var(--muted);font-size:12px}
+.axis-track,.track{position:relative}
+.axis-track span{position:absolute;transform:translateX(-50%)}
+.tl-row{border-top:1px solid var(--line);height:45px}
+.tl-row b{font-size:15px}
+.seg{position:absolute;top:7px;height:31px;border-radius:999px;color:#fff;font-weight:700;font-size:11.5px;display:flex;align-items:center;padding:0 12px;white-space:nowrap;overflow:hidden;transition:left .6s ease,width .6s ease}
+.seg.boarding{background:var(--leaf)} .seg.charge{background:var(--amber);color:#3b2a05}
+.seg.turn{background:var(--teal)} .seg.delay{background:var(--rust)}
+.grid-card{background:var(--forest);color:#fff;border-color:var(--forest)}
+.grid-card p{margin:0 0 16px;color:#e4efe7}
+.meter{margin-bottom:14px}
+.meter label{display:block;margin-bottom:5px}
+.bar{height:13px;border-radius:99px;background:#2b5f48;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;transition:width .8s ease}
+.tip{background:var(--bg);color:var(--ink);border-radius:20px;padding:14px 18px;margin-top:20px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#46544b;padding:10px 8px;border-bottom:1px solid var(--line)}
+td{padding:14px 8px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+td:first-child{font-weight:700}
+.pill{display:inline-block;padding:3px 12px;border-radius:99px;font-size:12px;font-weight:700}
+.p-boarding{background:#d3e6cf;color:#1f4d3a}.p-delayed{background:#f2c8b5;color:#7a2f12}
+.p-checkin{background:#f8e4ad;color:#6b4a00}.p-scheduled{background:#cfe6ec;color:#1b4c58}
+.p-emergency{background:#b5532a;color:#fff}
+.q{list-style:none;padding:0;margin:0 0 16px;counter-reset:q}
+.q li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 14px;border-radius:16px;background:var(--bg);margin-bottom:8px}
+.q li.em{background:#f2c8b5}
+.q li.next{outline:2px solid var(--forest)}
+.q small{color:var(--muted)}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.hint{color:var(--muted);font-size:13px;margin:0 0 14px}
+.fields{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.fields label{font-size:12px;color:var(--muted);display:block}
+select,input{width:100%;padding:9px 10px;border:1px solid #cfc8b0;border-radius:12px;background:#fff}
+.result{margin-top:14px;padding:14px 18px;border-radius:20px;background:var(--bg);min-height:52px}
+.result b{font-family:var(--serif);font-size:18px}
+dialog{border:0;border-radius:28px;padding:28px;width:min(440px,92vw);background:#fff;color:var(--ink)}
+dialog::backdrop{background:rgba(28,43,34,.5)}
+dialog h2{font-size:24px;margin-bottom:16px}
+dialog .fields{grid-template-columns:1fr 1fr}
+dialog .btns{justify-content:flex-end;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);background:var(--forest);color:#fff;padding:12px 22px;border-radius:99px;opacity:0;pointer-events:none;transition:.3s;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:960px){.stats{grid-template-columns:1fr 1fr}.row,.row.even{grid-template-columns:1fr}.wrap{padding:20px 16px 40px}.fields{grid-template-columns:1fr}.card{padding:20px;border-radius:26px}}
+@media(max-width:560px){.stats{grid-template-columns:1fr}.brand h1{font-size:24px}th:nth-child(5),td:nth-child(5){white-space:nowrap}.table-wrap{overflow-x:auto}table{min-width:560px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M5 19c0-8 5-13 14-14 0 9-5 14-13 14" fill="#8cc46a"/><path d="M5 19 14 10" stroke="#1f4d3a" stroke-width="1.6" stroke-linecap="round"/></svg></div>
+      <div><h1>Canopy International</h1><p>Flight scheduling desk · <span id="today"></span></p></div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="rebalance">Rebalance with sun</button>
+      <button class="btn solid" id="add">+ Add flight slot</button>
+    </div>
+  </header>
+
+  <section class="stats" aria-label="Today at a glance">
+    <div class="stat dark"><span>Flights today</span><b id="s-flights">184</b><small>92% on time</small></div>
+    <div class="stat"><span>Gates in use</span><b id="s-gates">7 / 10</b><small>3 resting in shade</small></div>
+    <div class="stat"><span>Solar-powered turnarounds</span><b id="s-solar">78%</b><small>Peak sun 11:00 to 14:00</small></div>
+    <div class="stat amber"><span>Delay alerts</span><b id="s-delay">3</b><small id="s-delay-note">Fog at 07:10, gate B2</small></div>
+  </section>
+
+  <section class="row">
+    <div class="card">
+      <h2>Gate canopy timeline</h2>
+      <div class="legend"><span><i style="background:var(--leaf)"></i>Boarding</span><span><i style="background:var(--amber)"></i>Solar-charging</span><span><i style="background:var(--teal)"></i>Turnaround</span><span><i style="background:var(--rust)"></i>Delayed</span></div>
+      <div class="scroll"><div class="tl" id="timeline"></div></div>
+    </div>
+    <div class="card grid-card">
+      <h2>Living grid</h2>
+      <p>Slots shift toward sunshine to save stored power.</p>
+      <div class="meter"><label>Solar array output</label><div class="bar"><i id="m-solar" style="background:var(--amber);width:72%"></i></div></div>
+      <div class="meter"><label>Sustainable fuel mix</label><div class="bar"><i style="background:#8cc46a;width:58%"></i></div></div>
+      <div class="meter"><label>Rainwater for ground crews</label><div class="bar"><i style="background:#6db4c6;width:84%"></i></div></div>
+      <div class="tip" id="tip"><b>Suggestion:</b> move CN 090 to 11:20 and save about 1.4 MWh of battery power.</div>
+    </div>
+  </section>
+
+  <section class="card" style="margin-bottom:20px">
+    <h2>Departures and arrivals</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Flight</th><th>Route</th><th>Time</th><th>Gate</th><th>Status</th><th>Carbon</th></tr></thead>
+      <tbody id="board"></tbody>
+    </table></div>
+  </section>
+
+  <section class="row even">
+    <div class="card">
+      <h2>Runway landing queue</h2>
+      <p class="hint">A priority queue orders arrivals: emergency first, then low fuel, then normal flights in first-come order.</p>
+      <ol class="q" id="runway"></ol>
+      <div class="btns">
+        <button class="btn small solid" id="land">Clear next to land</button>
+        <button class="btn small" id="lowfuel">Add low-fuel arrival</button>
+        <button class="btn small" id="emerg">Declare emergency</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Reroute finder</h2>
+      <p class="hint">Airports are nodes and routes are edges. Close an airport and the shortest path updates.</p>
+      <div class="fields">
+        <div><label for="g-from">From</label><select id="g-from"></select></div>
+        <div><label for="g-to">To</label><select id="g-to"></select></div>
+        <div><label for="g-closed">Closed airport</label><select id="g-closed"></select></div>
+      </div>
+      <div class="result" id="route" aria-live="polite"></div>
+    </div>
+  </section>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h2>Add flight slot</h2>
+    <div class="fields">
+      <div><label for="f-no">Flight number</label><input id="f-no" required maxlength="8" placeholder="CN 615"></div>
+      <div><label for="f-city">City</label><input id="f-city" required maxlength="24" placeholder="Accra"></div>
+      <div><label for="f-dir">Direction</label><select id="f-dir"><option value="to">Departure</option><option value="from">Arrival</option></select></div>
+      <div><label for="f-gate">Gate</label><select id="f-gate"></select></div>
+      <div><label for="f-time">Requested time</label><input id="f-time" type="time" required value="12:00" min="06:00" max="15:00"></div>
+    </div>
+    <div class="btns"><button type="button" class="btn small" id="cancel">Cancel</button><button class="btn small solid" value="ok">Add slot</button></div>
+  </form>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(function(){
+'use strict';
+var $=function(id){return document.getElementById(id)};
+var esc=function(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var hm=function(h){var m=Math.round(h*60);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+var toH=function(t){var p=t.split(':');return +p[0]+ +p[1]/60};
+
+$('today').textContent=new Date().toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+
+/* ---------- Data ---------- */
+var gates=['A1','A2','B2','B3'];
+var flights=[
+ {no:'CN 204',city:'Lisbon',dir:'to',time:'07:05',gate:'A1',status:'Boarding',carbon:'Low'},
+ {no:'CN 090',city:'Dakar',dir:'to',time:'08:30',gate:'B2',status:'Delayed 40 min',carbon:'Low'},
+ {no:'CN 412',city:'Quito',dir:'to',time:'09:15',gate:'A2',status:'Check-in open',carbon:'Medium'},
+ {no:'CN 507',city:'Kyoto',dir:'to',time:'10:40',gate:'B3',status:'Scheduled',carbon:'Low'}
+];
+/* Each gate holds a FIFO queue of segments (start/end in hours). */
+var gateQ={
+ A1:[{l:'CN 204 → Lisbon',t:'boarding',s:6,e:8.2},{l:'Charge',t:'charge',s:8.4,e:9.9},{l:'CN 311 ← Nairobi',t:'turn',s:10.3,e:12.7}],
+ A2:[{l:'CN 118 ← Oslo',t:'turn',s:6.6,e:8.6},{l:'CN 412 → Quito',t:'boarding',s:9.25,e:11.9}],
+ B2:[{l:'CN 090 · fog +40 min',t:'delay',s:7,e:10.1,id:'CN 090'},{l:'Charge',t:'charge',s:10.5,e:12.1}],
+ B3:[{l:'CN 507 → Kyoto',t:'boarding',s:8.8,e:11.3},{l:'CN 230 ← Lima',t:'turn',s:11.7,e:14}]
+};
+var solar=72, rebalanced=false, flightCount=184;
+
+/* ---------- Timeline ---------- */
+function drawTimeline(){
+  var h='<div class="tl-axis"><div></div><div class="axis-track">';
+  for(var t=6;t<=16;t+=2)h+='<span style="left:'+(t-6)*10+'%">'+hm(t)+'</span>';
+  h+='</div></div>';
+  gates.forEach(function(g){
+    h+='<div class="tl-row"><b>'+g+'</b><div class="track">';
+    gateQ[g].forEach(function(s){
+      var left=(s.s-6)/10*100,w=(s.e-s.s)/10*100;
+      h+='<div class="seg '+s.t+'" style="left:'+left+'%;width:'+w+'%" title="'+esc(s.l)+' · '+hm(s.s)+'–'+hm(s.e)+'">'+esc(s.l)+'</div>';
+    });
+    h+='</div></div>';
+  });
+  $('timeline').innerHTML=h;
+}
+
+/* ---------- Board ---------- */
+function pillClass(s){return /board/i.test(s)?'p-boarding':/delay/i.test(s)?'p-delayed':/check/i.test(s)?'p-checkin':/resched/i.test(s)?'p-checkin':'p-scheduled'}
+function drawBoard(){
+  var rows=flights.slice().sort(function(a,b){return a.time<b.time?-1:1});
+  $('board').innerHTML=rows.map(function(f){
+    return '<tr><td>'+esc(f.no)+'</td><td>'+(f.dir==='to'?'Canopy to '+esc(f.city):esc(f.city)+' to Canopy')+'</td><td>'+f.time+'</td><td>'+f.gate+'</td><td><span class="pill '+pillClass(f.status)+'">'+esc(f.status)+'</span></td><td>'+f.carbon+'</td></tr>';
+  }).join('');
+}
+
+/* ---------- Add flight slot (enqueue on the gate queue) ---------- */
+function enqueue(g,label,type,want,dur){
+  var q=gateQ[g],last=q.length?q[q.length-1].e:6;
+  var s=Math.max(want,last+0.2);
+  if(s+dur>16)return null;
+  q.push({l:label,t:type,s:s,e:s+dur});
+  return s;
+}
+gates.forEach(function(g){var o=document.createElement('option');o.value=o.textContent=g;$('f-gate').appendChild(o)});
+$('add').onclick=function(){$('dlg').showModal()};
+$('cancel').onclick=function(){$('dlg').close()};
+$('form').addEventListener('submit',function(){
+  var no=$('f-no').value.trim().toUpperCase(),city=$('f-city').value.trim(),dir=$('f-dir').value,g=$('f-gate').value,want=toH($('f-time').value);
+  var label=no+(dir==='to'?' → ':' ← ')+city;
+  var s=enqueue(g,label,dir==='to'?'boarding':'turn',want,1.8);
+  if(s===null){toast('Gate '+g+' is full before 16:00. Choose another gate.');return}
+  flights.push({no:no,city:city,dir:dir,time:hm(s),gate:g,status:'Scheduled',carbon:'Low'});
+  flightCount++;$('s-flights').textContent=flightCount;
+  drawTimeline();drawBoard();
+  toast(no+' scheduled at gate '+g+' for '+hm(s)+(Math.abs(s-want)>0.01?' (next free slot)':''));
+  $('form').reset();
+});
+
+/* ---------- Rebalance with sun ---------- */
+$('rebalance').onclick=function(){
+  if(rebalanced)return;rebalanced=true;
+  var b2=gateQ.B2;
+  b2[0]={l:'CN 090 → Dakar',t:'boarding',s:11+1/3,e:13.3,id:'CN 090'};
+  b2[1]={l:'Charge',t:'charge',s:9.2,e:11.1};
+  b2.reverse();
+  var f=flights.filter(function(x){return x.no==='CN 090'})[0];
+  f.time='11:20';f.status='Rescheduled';
+  solar=81;$('m-solar').style.width=solar+'%';$('s-solar').textContent='81%';
+  $('s-delay').textContent='2';$('s-delay-note').textContent='Fog cleared, B2 re-planned';
+  $('tip').innerHTML='<b>Done:</b> CN 090 now departs at 11:20 and charges under peak sun. About 1.4 MWh of battery power saved.';
+  $('rebalance').disabled=true;$('rebalance').textContent='Rebalanced';
+  drawTimeline();drawBoard();toast('Schedule rebalanced toward peak sun');
+};
+
+/* ---------- Priority queue (binary min-heap) ---------- */
+function PQ(){this.a=[];this.n=0}
+PQ.prototype.less=function(x,y){return x.p<y.p||(x.p===y.p&&x.s<y.s)};
+PQ.prototype.push=function(v,p){
+  var a=this.a;a.push({v:v,p:p,s:this.n++});var i=a.length-1;
+  while(i>0){var u=(i-1)>>1;if(!this.less(a[i],a[u]))break;var t=a[i];a[i]=a[u];a[u]=t;i=u}
+};
+PQ.prototype.pop=function(){
+  var a=this.a;if(!a.length)return null;var top=a[0],last=a.pop();
+  if(a.length){a[0]=last;var i=0;
+    for(;;){var l=2*i+1,r=l+1,m=i;
+      if(l<a.length&&this.less(a[l],a[m]))m=l;
+      if(r<a.length&&this.less(a[r],a[m]))m=r;
+      if(m===i)break;var t=a[i];a[i]=a[m];a[m]=t;i=m}
+  }
+  return top;
+};
+var LABEL={1:'Emergency',2:'Low fuel',3:'Normal'};
+var runway=new PQ(),seq=0;
+[['CN 118 from Oslo',3],['CN 311 from Nairobi',3],['CN 230 from Lima',3]].forEach(function(x){runway.push(x[0],x[1])});
+function drawRunway(){
+  var list=runway.a.slice().sort(function(x,y){return runway.less(x,y)?-1:1});
+  $('runway').innerHTML=list.length?list.map(function(it,i){
+    return '<li class="'+(it.p===1?'em ':'')+(i===0?'next':'')+'"><span><b>'+esc(it.v)+'</b><br><small>'+(i===0?'Next to land · ':'')+LABEL[it.p]+'</small></span>'+(it.p===1?'<span class="pill p-emergency">Priority</span>':'')+'</li>';
+  }).join(''):'<li><small>Runway clear. No arrivals waiting.</small></li>';
+}
+$('emerg').onclick=function(){seq++;runway.push('CN E'+(100+seq)+' (medical)',1);drawRunway();toast('Emergency landing moved to the front of the queue')};
+$('lowfuel').onclick=function(){seq++;runway.push('CN F'+(200+seq)+' (low fuel)',2);drawRunway();toast('Low-fuel arrival ranked ahead of normal flights')};
+$('land').onclick=function(){var n=runway.pop();if(n){toast(n.v+' cleared to land')}else toast('No arrivals waiting');drawRunway()};
+
+/* ---------- Route graph + Dijkstra ---------- */
+var edges=[['CNY','LIS',1800],['CNY','OSL',1400],['LIS','OSL',2800],['LIS','DKR',3000],['DKR','NBO',6600],['DKR','LIM',6400],['LIM','UIO',1900],['CNY','UIO',9400],['CNY','NBO',6300],['NBO','KIX',9100],['CNY','KIX',9700],['LIM','KIX',15300],['OSL','KIX',8300]];
+var names={CNY:'Canopy',LIS:'Lisbon',OSL:'Oslo',DKR:'Dakar',NBO:'Nairobi',LIM:'Lima',UIO:'Quito',KIX:'Kyoto'};
+var adj={};edges.forEach(function(e){(adj[e[0]]=adj[e[0]]||[]).push([e[1],e[2]]);(adj[e[1]]=adj[e[1]]||[]).push([e[0],e[2]])});
+function shortest(from,to,closed){
+  if(from===closed||to===closed)return null;
+  var d={},prev={},pq=new PQ();d[from]=0;pq.push(from,0);
+  while(true){
+    var it=pq.pop();if(!it)break;var u=it.v;
+    if(it.p>(d[u]===undefined?Infinity:d[u]))continue;
+    if(u===to)break;
+    (adj[u]||[]).forEach(function(e){
+      if(e[0]===closed)return;var nd=d[u]+e[1];
+      if(d[e[0]]===undefined||nd<d[e[0]]){d[e[0]]=nd;prev[e[0]]=u;pq.push(e[0],nd)}
+    });
+  }
+  if(d[to]===undefined)return null;
+  var path=[to];while(path[0]!==from)path.unshift(prev[path[0]]);
+  return {path:path,km:d[to]};
+}
+var codes=Object.keys(names);
+function fill(id,none){var s=$(id);if(none){var o=document.createElement('option');o.value='';o.textContent='None';s.appendChild(o)}codes.forEach(function(c){var o=document.createElement('option');o.value=c;o.textContent=names[c]+' ('+c+')';s.appendChild(o)})}
+fill('g-from');fill('g-to');fill('g-closed',true);
+$('g-from').value='CNY';$('g-to').value='KIX';
+function drawRoute(){
+  var f=$('g-from').value,t=$('g-to').value,c=$('g-closed').value;
+  if(f===t){$('route').textContent='Choose two different airports.';return}
+  var r=shortest(f,t,c);
+  if(!r){$('route').innerHTML='<b>No route available.</b> '+(c&&(c===f||c===t)?'The closed airport is your origin or destination.':'Every path passes through the closed airport.');return}
+  $('route').innerHTML='<b>'+r.path.map(function(p){return names[p]}).join(' → ')+'</b><br><small>'+r.km.toLocaleString('en-GB')+' km, '+(r.path.length-1)+' leg'+(r.path.length>2?'s':'')+(c?' · avoiding '+names[c]:'')+'</small>';
+}
+['g-from','g-to','g-closed'].forEach(function(id){$(id).onchange=drawRoute});
+
+/* ---------- Toast ---------- */
+var tt;function toast(m){var t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){t.classList.remove('show')},3200)}
+
+drawTimeline();drawBoard();drawRunway();drawRoute();
+})();
+</script>
+</body>
+</html>
